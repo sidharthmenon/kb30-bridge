@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KB30 ⇄ Panasonic Bridge</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="main.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <h1>KB30 ⇄ Panasonic Bridge</h1>
+      <span id="run-state" class="pill">Stopped</span>
+      <button id="toggle" type="button">Start</button>
+    </header>
+
+    <main>
+      <section>
+        <div class="section-head">
+          <h2>Cameras</h2>
+          <button id="add" type="button">Add camera</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">On</th>
+              <th scope="col">Name</th>
+              <th scope="col">Listen IP (this computer)</th>
+              <th scope="col">Camera IP</th>
+              <th scope="col">User</th>
+              <th scope="col">Password</th>
+              <th scope="col">Status</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="cameras"></tbody>
+        </table>
+        <p id="no-cameras" class="hint">No cameras yet. Add one, then save.</p>
+        <p class="hint">
+          On the KB30: SETUP → CAMERA SETTING → pick a CAM number → Protocol VISCAIP → enter that
+          camera's Listen IP. Each camera needs its own Listen IP on this computer.
+        </p>
+        <datalist id="local-ips"></datalist>
+      </section>
+
+      <section>
+        <h2>Settings</h2>
+        <div class="grid">
+          <label>Port
+            <input id="port" type="number" min="1" max="65535" />
+            <small>UDP port the KB30 sends to. 52381 unless the log stays empty.</small>
+          </label>
+          <label>Command interval (ms)
+            <input id="min_interval_ms" type="number" min="20" max="2000" />
+            <small>Gap between commands to one camera. Raise if the camera lags behind the stick.</small>
+          </label>
+          <label>KB30 IP (optional)
+            <input id="kb30_ip" type="text" placeholder="accept any" spellcheck="false" />
+            <small>When set, packets from other addresses are ignored.</small>
+          </label>
+          <label>Preset offset
+            <input id="preset_offset" type="number" min="-255" max="99" />
+            <small>-1: KB30 preset 1 recalls Panasonic preset 1.</small>
+          </label>
+          <label>Pan max
+            <input id="pan_max" type="number" min="1" max="127" />
+            <small>Largest pan speed the KB30 sends. Lower it for faster panning.</small>
+          </label>
+          <label>Tilt max
+            <input id="tilt_max" type="number" min="1" max="127" />
+            <small>Largest tilt speed the KB30 sends.</small>
+          </label>
+          <label>Zoom max
+            <input id="zoom_max" type="number" min="1" max="15" />
+            <small>Largest zoom speed step the KB30 sends.</small>
+          </label>
+          <label>Focus max
+            <input id="focus_max" type="number" min="1" max="15" />
+            <small>Largest focus speed step the KB30 sends.</small>
+          </label>
+        </div>
+        <label class="check"><input id="dry_run" type="checkbox" /> Dry run: log commands, send nothing to cameras</label>
+        <label class="check"><input id="autostart" type="checkbox" /> Start the bridge when the app opens</label>
+      </section>
+
+      <div class="actions">
+        <span id="message" role="status"></span>
+        <button id="save" type="button" class="primary">Save</button>
+      </div>
+
+      <section>
+        <div class="section-head">
+          <h2>Log</h2>
+          <label class="check"><input id="raw" type="checkbox" /> Show raw packets</label>
+          <button id="copy" type="button">Copy</button>
+          <button id="clear" type="button">Clear</button>
+        </div>
+        <div id="log" class="hide-raw" role="log" aria-label="Bridge log" tabindex="0"></div>
+      </section>
+    </main>
+
+    <dialog id="help" aria-labelledby="help-title">
+      <h2 id="help-title">Add this address to the computer</h2>
+      <p id="help-intro"></p>
+      <ol id="help-steps"></ol>
+      <form method="dialog"><button class="primary">Close</button></form>
+    </dialog>
+
+    <!-- Kept on one line: whitespace between table cells in a template makes Tauri's HTML
+         rewriter print "foster parenting not implemented" on every page load. -->
+    <template id="camera-row"><tr><td><input data-field="enabled" type="checkbox" aria-label="Enabled" /></td><td><input data-field="name" type="text" aria-label="Name" placeholder="Camera" /></td><td><input data-field="listen" type="text" list="local-ips" aria-label="Listen IP" placeholder="192.168.0.201" spellcheck="false" /></td><td><input data-field="camera" type="text" aria-label="Camera IP" placeholder="192.168.0.10" spellcheck="false" /></td><td><input data-field="user" type="text" aria-label="User" placeholder="none" autocomplete="off" spellcheck="false" /></td><td><input data-field="password" type="password" aria-label="Password" placeholder="none" autocomplete="off" /></td><td class="status"><span class="status-text"></span><button class="link fix" type="button" hidden>How to fix</button></td><td class="row-actions"><button class="test" type="button">Test</button><button class="remove" type="button" aria-label="Remove camera">✕</button></td></tr></template>
+  </body>
+</html>

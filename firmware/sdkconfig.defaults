@@ -1,0 +1,22 @@
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288
+CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=4096
+
+# Engine threads use this size; the 3 KB default overflows in the HTTP client.
+CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT=12288
+
+# Web server, KB30 socket and camera connection together; the default of 10 is too tight.
+CONFIG_LWIP_MAX_SOCKETS=16
+
+# KB30 packets waiting to be read. WiFi can stall and then deliver many at once; whatever does not
+# fit is lost, and the last one is the stop. All three are needed: a waiting packet also occupies
+# a WiFi buffer. Measured with 32 each: every burst was cut off after about 33 packets.
+# ponytail: 64 is the most lwIP allows; a longer backlog would need a reader that drops the oldest.
+CONFIG_LWIP_UDP_RECVMBOX_SIZE=64
+CONFIG_LWIP_TCPIP_RECVMBOX_SIZE=64
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=96
+
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+
+# Browsers send long headers.
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048

@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KB30 Bridge board</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      main { max-width: 900px; margin: auto; }
+      form { display: grid; gap: 14px; }
+      dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: 13px; }
+      dt { color: var(--muted); }
+      dd { margin: 0; }
+      [data-state="ok"] { color: var(--ok); }
+      [data-state="bad"] { color: var(--bad); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>KB30 ⇄ Panasonic <span id="title"></span></h1>
+      <span id="link" class="pill">Loading</span>
+    </header>
+    <main>
+      <section id="status">
+        <h2>Status</h2>
+        <dl>
+          <dt>KB30</dt><dd id="kb30">–</dd>
+          <dt>Camera</dt><dd id="camera">–</dd>
+          <dt>Listener</dt><dd id="listen">–</dd>
+          <dt>WiFi signal</dt><dd id="signal">–</dd>
+          <dt>Free memory</dt><dd id="memory">–</dd>
+        </dl>
+      </section>
+
+      <form id="form">
+          <section>
+            <div class="section-head">
+              <h2>Camera</h2>
+              <button id="test" type="button">Test</button>
+            </div>
+            <div class="grid">
+              <label>Name <input type="text" data-field="bridge.cameras.0.name" placeholder="Camera" /></label>
+              <label>Camera IP <input type="text" data-field="bridge.cameras.0.camera" placeholder="192.168.0.10" spellcheck="false" required /></label>
+              <label>User <input type="text" data-field="bridge.cameras.0.user" placeholder="none" autocomplete="off" spellcheck="false" /></label>
+              <label>Password <input type="password" data-field="bridge.cameras.0.password" autocomplete="new-password" />
+                <small>Blank keeps the saved one. Type it again after changing camera IP or user.</small></label>
+            </div>
+          </section>
+
+          <section>
+            <h2>Board and WiFi</h2>
+            <div class="grid">
+              <label>WiFi name <input type="text" data-field="wifi_ssid" maxlength="32" spellcheck="false" required />
+                <small>2.4 GHz network only.</small></label>
+              <label>WiFi password <input type="password" data-field="wifi_password" autocomplete="new-password" />
+                <small>Blank keeps the saved one.</small></label>
+              <label>Board IP <input type="text" data-field="ip" placeholder="192.168.0.201" spellcheck="false" required />
+                <small>Enter this in the KB30. No other device may use it.</small></label>
+              <label>Subnet mask <input type="text" data-field="netmask" spellcheck="false" required /></label>
+              <label>Gateway (optional) <input type="text" data-field="gateway" spellcheck="false" />
+                <small>Only if the camera is in another subnet.</small></label>
+              <label>WiFi power (dBm) <input type="number" data-field="tx_power_dbm" min="2" max="20" required />
+                <small>10 suits small boards; some cannot connect at full power (20).</small></label>
+              <label>Page password <input type="password" data-field="page_password" autocomplete="new-password" />
+                <small>For this page, 8 characters or more. Blank keeps the saved one.</small></label>
+            </div>
+          </section>
+
+          <section>
+            <h2>Tuning</h2>
+            <div class="grid">
+              <label>Command interval (ms) <input type="number" data-field="bridge.min_interval_ms" min="20" max="2000" required />
+                <small>Raise if the camera lags behind the stick.</small></label>
+              <label>Preset offset <input type="number" data-field="bridge.preset_offset" min="-255" max="99" required />
+                <small>-1: KB30 preset 1 recalls Panasonic preset 1.</small></label>
+              <label>Pan max <input type="number" data-field="bridge.pan_max" min="1" max="127" required />
+                <small>Largest pan speed the KB30 sends.</small></label>
+              <label>Tilt max <input type="number" data-field="bridge.tilt_max" min="1" max="127" required /></label>
+              <label>Zoom max <input type="number" data-field="bridge.zoom_max" min="1" max="15" required /></label>
+              <label>Focus max <input type="number" data-field="bridge.focus_max" min="1" max="15" required /></label>
+              <label>Port <input type="number" data-field="bridge.port" min="1" max="65535" required /></label>
+              <label>KB30 IP (optional) <input type="text" data-field="bridge.kb30_ip" placeholder="accept any" spellcheck="false" />
+                <small>When set, packets from other addresses are ignored.</small></label>
+            </div>
+            <label class="check"><input type="checkbox" data-field="bridge.dry_run" /> Dry run: log commands, send nothing to the camera</label>
+          </section>
+
+          <div class="actions">
+            <span id="message" role="status"></span>
+            <button class="primary">Save and restart</button>
+          </div>
+      </form>
+
+      <section id="log-section">
+        <div class="section-head">
+          <h2>Log</h2>
+          <label class="check"><input id="raw" type="checkbox" /> Show raw packets</label>
+          <button id="clear" type="button">Clear</button>
+        </div>
+        <div id="log" class="hide-raw" role="log" aria-label="Bridge log" tabindex="0"></div>
+      </section>
+    </main>
+
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      const fields = document.querySelectorAll("[data-field]");
+      let settings;
+      let after = 0;
+
+      function say(text, isError = false) {
+        $("message").textContent = text;
+        $("message").classList.toggle("error", isError);
+      }
+
+      async function get(url) {
+        const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+        if (!response.ok) throw new Error(`Board answered ${response.status}`);
+        return response.json();
+      }
+
+      async function post(url, data) {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+          signal: AbortSignal.timeout(15000),
+        });
+        const reply = await response.json().catch(() => ({ text: `Board answered ${response.status}` }));
+        if (!response.ok) throw new Error(reply.text);
+        return reply.text;
+      }
+
+      // "bridge.cameras.0.name" -> the object holding it, and its last key.
+      function place(path) {
+        const keys = path.split(".");
+        const last = keys.pop();
+        return [keys.reduce((object, key) => object[key], settings), last];
+      }
+
+      function show() {
+        for (const input of fields) {
+          const [object, key] = place(input.dataset.field);
+          if (input.type === "checkbox") input.checked = object[key];
+          else input.value = object[key];
+        }
+        $("title").textContent = settings.bridge.cameras[0].name;
+      }
+
+      function read() {
+        for (const input of fields) {
+          const [object, key] = place(input.dataset.field);
+          object[key] =
+            input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
+        }
+      }
+
+      function status(id, value, text) {
+        $(id).textContent = text ?? value?.text ?? "–";
+        $(id).dataset.state = value ? (value.ok ? "ok" : "bad") : "";
+      }
+
+      function ago(seconds) {
+        if (seconds < 2) return "active";
+        return seconds < 90 ? `${seconds} s ago` : `${Math.round(seconds / 60)} min ago`;
+      }
+
+      function addLog(line) {
+        const log = $("log");
+        const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+        const row = document.createElement("div");
+        if (line.raw) row.className = "raw";
+        row.textContent = line.text;
+        log.append(row);
+        while (log.childElementCount > 500) log.firstElementChild.remove();
+        if (atBottom) log.scrollTop = log.scrollHeight;
+      }
+
+      async function poll() {
+        try {
+          const state = await get(`/api/state?after=${after}&raw=${$("raw").checked ? 1 : 0}`);
+          $("link").textContent = "Connected";
+          $("link").classList.add("on");
+          status("kb30", state.kb30, state.kb30 ? `${state.kb30.text}, ${ago(state.kb30.age_s)}` : "waiting for KB30");
+          status("camera", state.camera);
+          status("listen", state.listen);
+          $("signal").textContent = state.signal_dbm === null ? "–" : `${state.signal_dbm} dBm (above -65 is good)`;
+          $("memory").textContent = `${Math.round(state.free_memory / 1024)} KB`;
+          state.log.forEach(addLog);
+          // A restarted board counts from 1 again.
+          if (state.log.length) after = state.log.at(-1).n;
+        } catch {
+          $("link").textContent = "No connection";
+          $("link").classList.remove("on");
+        }
+        setTimeout(poll, 1000);
+      }
+
+      $("form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        read();
+        say("Saving…");
+        try {
+          say(await post("/api/settings", settings));
+        } catch (error) {
+          say(error.message, true);
+        }
+      });
+      $("form").addEventListener("input", () => say("Unsaved changes"));
+      $("test").addEventListener("click", async () => {
+        read();
+        const { camera, user, password } = settings.bridge.cameras[0];
+        say("Testing…");
+        try {
+          say(await post("/api/test", { camera, user, password }));
+        } catch (error) {
+          say(error.message, true);
+        }
+      });
+      $("raw").addEventListener("change", () => $("log").classList.toggle("hide-raw", !$("raw").checked));
+      $("clear").addEventListener("click", () => $("log").replaceChildren());
+
+      try {
+        const reply = await get("/api/settings");
+        settings = reply.settings;
+        show();
+        if (reply.setup) {
+          // The bridge is not running yet, so there is nothing to show or test.
+          for (const id of ["status", "log-section", "test"]) $(id).hidden = true;
+          $("link").textContent = "Setup";
+        } else {
+          poll();
+        }
+      } catch (error) {
+        say(`Could not load settings: ${error.message}`, true);
+      }
+    </script>
+  </body>
+</html>

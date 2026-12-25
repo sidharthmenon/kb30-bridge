@@ -1,0 +1,23 @@
+[package]
+name = "kb30-bridge"
+version = "0.1.0"
+description = "Lumens VS-KB30 (VISCA over IP) to Panasonic AW camera bridge"
+edition = "2021"
+
+[lib]
+# The `_lib` suffix keeps the lib name distinct from the bin name (needed on Windows).
+name = "kb30_bridge_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Plain HTTP only: the cameras do not serve HTTPS on the control CGI.
+ureq = { version = "2", default-features = false }
+digest_auth = "0.3"
+base64 = "0.22"
+if-addrs = "0.13"

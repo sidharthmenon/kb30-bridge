@@ -1,0 +1,4 @@
+[toolchain]
+# Newer nightlies cannot build `std` for ESP-IDF yet: https://github.com/rust-lang/rust/issues/164555
+channel = "nightly-2026-10-19"
+components = ["rust-src"]

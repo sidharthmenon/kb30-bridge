@@ -27,7 +27,14 @@ jobs:
         run: rustup update stable && rustup default stable
       - run: npm ci
       - name: Test
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        shell: bash
+        run: |
+          # A failing test also becomes an annotation, readable on the run page without signing in.
+          if ! cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | tee test.log; then
+            msg=$(grep -E -A8 "panicked at" test.log | tr -d '\r' | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Test failure::$msg"
+            exit 1
+          fi
       - name: Build installers
         run: npm run tauri build
       - uses: actions/upload-artifact@v7

@@ -942,7 +942,8 @@ mod tests {
         kb30.send_sony(INQUIRY, 4, &[0x81, 0x09, 0x7E, 0x7E, 0x00, 0xFF]);
 
         assert_eq!(kb30.recv().unwrap(), [0x01, 0x11, 0, 4, 0, 0, 0, 4, 0x90, 0x60, 0x02, 0xFF]);
-        assert!(log_text(&events).contains("81 09 7E 7E 00 FF"), "{}", log_text(&events));
+        // The reply goes out before the log line is written, so wait for the line.
+        wait_for("unknown inquiry in the log", || log_text(&events).contains("81 09 7E 7E 00 FF"));
         engine.stop();
     }
 
@@ -956,7 +957,10 @@ mod tests {
 
         assert_eq!(kb30.recv().unwrap()[8..], [0x90, 0x41, 0xFF]);
         assert_eq!(kb30.recv().unwrap()[8..], [0x90, 0x51, 0xFF]);
-        assert!(log_text(&events).contains("unmapped: 81 01 04 33 02 FF"), "{}", log_text(&events));
+        // The reply goes out before the log line is written, so wait for the line.
+        wait_for("unmapped command in the log", || {
+            log_text(&events).contains("unmapped: 81 01 04 33 02 FF")
+        });
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(cam.paths(), Vec::<String>::new());
         engine.stop();
